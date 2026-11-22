@@ -26,7 +26,7 @@ class RDIRCDConfigBase:
 	#  for example: 1/4:5 (interval=0.25s, rate=4/s, burst=5), 5 (burst=1), 0.5:10, 20:30,
 	#  and also special "0" value can be used as "no rate limit", or "inf" for "always block".
 
-	version = '26.11.3' # git-version: py-str
+	version = '26.11.4' # git-version: py-str
 
 	auth_email = '' # discord account email, used to login there
 	auth_password = ''
@@ -3452,8 +3452,8 @@ class DiscordSession:
 			for k in 'version', 'permission_overwrites': c.pop(k, None)
 			if (c_hash := data_hash(c, c=8)) == cc.get('dedup_hash') and dedup: continue
 			cc.dedup_hash = c_hash # some bots spam no-op chan-updates, hence dedup
+			cc.hidden = name == '___hidden___' # inaccessible with current user roles
 			cc.names.update(raw=name or '', old=cc.get('name', '')) # for various renames
-			if name == '___hidden___': cc.hidden = True # inaccessible with current user roles
 
 			if c.type in [ct.group, ct.store]: continue
 			try: cc_type = ct(c.type)
