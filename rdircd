@@ -26,7 +26,7 @@ class RDIRCDConfigBase:
 	#  for example: 1/4:5 (interval=0.25s, rate=4/s, burst=5), 5 (burst=1), 0.5:10, 20:30,
 	#  and also special "0" value can be used as "no rate limit", or "inf" for "always block".
 
-	version = '26.11.4' # git-version: py-str
+	version = '26.11.6' # git-version: py-str
 
 	auth_email = '' # discord account email, used to login there
 	auth_password = ''
@@ -740,8 +740,8 @@ def path_filter(path):
 	'Prevent using/saving files with potentially dangerous filenames'
 	# It's not a panacea, esp. with TOCTTOU issue wrt symlinks, just basic sanity-check
 	path = os.path.expanduser(path)
-	if any(re.search(r'(?i)\.pyc?$', p) for p in [path, os.path.realpath(path)]):
-		raise RuntimeError(f'Disallowed using file with .py/.pyc suffix in [ {path} ]')
+	if any(re.search(r'(?i)\.(py|pyc|pth)$', p) for p in [path, os.path.realpath(path)]):
+		raise RuntimeError(f'Disallowed using file with .py/.pyc/.pth suffix in [ {path} ]')
 	return pl.Path(path)
 
 @cl.contextmanager
