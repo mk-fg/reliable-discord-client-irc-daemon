@@ -1572,7 +1572,9 @@ token = ...
 
 See ["Instructions on getting the Discord token for use in rdircd" github gist]
 for how to extract token from a browser, or other [third-party discord clients]
-might also have instructions on that.
+might also have instructions on that. Maybe get it in a Private Browsing session,
+to avoid keeping same token in a browser client as well, which might have Discord
+assume that token was leaked/stolen and account is compromised.
 
 Extra `token-manual = yes` option should probably be added in that section
 to never try to request, update or refresh this token automatically in any way.
@@ -1971,12 +1973,12 @@ Few other datapoints and anecdotes on the subject:
 
     Unclear when/why this triggers, but was reported (in separate cases) after:
 
+    - Sending message on a server you joined recently (mentioned often).
+    - Replying to private messages from other people.
     - Triggering an auto-mod regexp on a server.
     - Discord servers being down for a while.
     - Trying incorrect password in config multiple times.
-    - Using invalidated auth token multiple times.
-    - Replying to private messages from other people.
-    - Just sending message on a server you joined recently.
+    - Using invalidated auth token, or using same one in a browser + rdircd.
 
     Resetting password as suggested in such email sometimes fixes the issue.
     But not always, as sometimes Discord just resets password again when rdircd
@@ -1996,15 +1998,15 @@ Few other datapoints and anecdotes on the subject:
     after being reported (by another user) for mentioning that they're using
     [BetterDiscord] (web css/js tweaks):
 
-        > Please note that your account has been flagged by the Discord community
-        > for violations of our Terms of Service through the use of our API. Our API
-        > documentation explicitly states that a bot account is required to use out API:
-        > ...
-        > After conducting an investigation we have determined that your actions are
-        > prohibited and therefore, we are issuing you a warning. Additional use of the
-        > API outside of a registered bot account may result in account deletion.
-        >
-        > Sincerely, Discord Trust & Safety Team
+    > Please note that your account has been flagged by the Discord community
+    > for violations of our Terms of Service through the use of our API. Our API
+    > documentation explicitly states that a bot account is required to use out API:
+    > ...
+    > After conducting an investigation we have determined that your actions are
+    > prohibited and therefore, we are issuing you a warning. Additional use of the
+    > API outside of a registered bot account may result in account deletion.
+    >
+    > Sincerely, Discord Trust & Safety Team
 
 -   In September 2021 there was a bunch of issues with people using different
     third-party clients being asked to reset their passwords daily due to
