@@ -1,11 +1,6 @@
-Loose suggestions, ideas and to-fix bugs mentioned in #rdircd and such.
+Loose list of suggestions, ideas and to-fix bugs mentioned in #rdircd and such,
+in no particular order.
 
-- Add option to do multiline pasting somehow
-   current idea is to make a re for start/stop marker line, and make everything in-between multiline
-   can implement draft/multiline ircv3 support instead
-
-- Use /me format for reactions, to look like
-  `* somenick reacts @ othernick :chk: <time/msg-context?>`
 
 - More options to replay msgs in channels.
 
@@ -14,11 +9,47 @@ Loose suggestions, ideas and to-fix bugs mentioned in #rdircd and such.
     - Ideally have names for these states, instead of non-obvious numbering.
     - Command to query/replay history since some last state in all joined channels.
 
-- Make commands with options in control-channel reject args that look like commands (likely typos).
 
-- Channel/guild renames should be applied on rdircd config-reload/sighup - needs testing.
+- Commands in control-channel and such:
 
-    Ideally also send channel rename notifications (and do whatever invites) to connected clients.
+    - Reject args that look like commands - likely typos.
+    - Support `-h` / `--help` / `help` or somesuch option, to print info only on that command.
+
+    - Add debug command/signal/etc to raise exception, to allow user to test how those are handled,
+      and where info about those ends up.
+
+    - Add command to #rdircd.debug to disable debug logs to stderr/file, similar to how protocol
+      logging is controlled there, and/or trigger these changes on "set" for corresponding opts
+      in control-channel.
+
+
+- Channel renmames:
+
+    - Channel/guild renames should be applied on rdircd config-reload/sighup - needs testing.
+
+        Ideally also send channel rename notifications (and do whatever invites) to connected clients.
+
+    - Add channel name regexp-replacements to `[renames]`,
+      useful when bot activity-indicators are used there.
+
+    - Make IRC client auto-join channels after their renames, if it was joined to the old one.
+
+    - Add option and/or topic-command to write channel name(s) into config,
+      to lock their names against server-side renaming.
+
+    - Add channel name regexp-replacements to [renames], e.g. `name = name.replace('🔵', '')`.
+
+    - Rename channel `chan` -> `chan🎄`, then `chan🎄` -> `chan🎄🎁`.
+
+        Might be lost from /list after multiple renames - check this sequence specifically.
+
+
+- Add option to do multiline pasting somehow
+   current idea is to make a re for start/stop marker line, and make everything in-between multiline
+   can implement draft/multiline ircv3 support instead
+
+- Use /me format for reactions, to look like
+  `* somenick reacts @ othernick :chk: <time/msg-context?>`
 
 - Use `enforce_nonce` API parameter to retry sending msgs reliably, instead of delivery errors.
 
@@ -44,23 +75,12 @@ Loose suggestions, ideas and to-fix bugs mentioned in #rdircd and such.
 
     So that ideally any regexp in config can be a backwards-compatible CNF of regexps.
 
-- Add channel name regexp-replacements to `[renames]`, useful when bot activity-indicators are used there.
-
 - Implement replies to cached recent messages.
 
 - Handle `message_poll_vote` (individual votes) similar to reacts,
   with auto-fetched poll-msg cache to print answer text and vote-number fallback.
 
 - In PM channels and such chats with pre-populated users, @user mentions don't seem to work.
-
-- Add command to #rdircd.debug to disable debug logs to stderr/file,
-  similar to how protocol logging is controlled there,
-  and/or trigger these changes on "set" for corresponding opts in control-channel.
-
-- Add debug command/signal/etc to raise exception, to allow user to test how those are handled,
-  and where info about those ends up.
-
-- Make IRC client auto-join channels after their renames, if it was joined to the old one.
 
 - "Expected msg media info parsed to empty line" an such errors should print discord.channel info.
 
@@ -83,12 +103,6 @@ Loose suggestions, ideas and to-fix bugs mentioned in #rdircd and such.
     ```
 
     Should probably be repeated less often at least. Not sure if might've fixed it already.
-
-- Rename channel `chan` -> `chan🎄`, then `chan🎄` -> `chan🎄🎁`.
-
-    Might be lost from /list after multiple renames - check this sequence specifically.
-
-- Add option and/or topic-command to write channel name(s) into config, to lock their names against renaming.
 
 - Add special "discord-state" if rdircd isn't trying to reconnect, not just "disconnected" or such.
 
@@ -117,8 +131,6 @@ Loose suggestions, ideas and to-fix bugs mentioned in #rdircd and such.
 
 - Match /me messages from *...* in discord ones (from using /me in WebUI),
   maybe check if message json has something in it about this too.
-
-- Add channel name regexp-replacements to [renames], e.g. `name = name.replace('🔵', '')`.
 
 - Add support for zstd gateway-websocket compression - should be supported in recent python stdlib.
 
