@@ -26,7 +26,7 @@ class RDIRCDConfigBase:
 	#  for example: 1/4:5 (interval=0.25s, rate=4/s, burst=5), 5 (burst=1), 0.5:10, 20:30,
 	#  and also special "0" value can be used as "no rate limit", or "inf" for "always block".
 
-	version = '26.12.0' # git-version: py-str
+	version = '26.12.1' # git-version: py-str
 
 	auth_email = '' # discord account email, used to login there
 	auth_password = ''
@@ -1471,7 +1471,7 @@ class IRCProtocol(asyncio.Protocol):
 
 	def connection_made(self, tr):
 		host, port = tr.get_extra_info('peername')[:2]
-		conn_id = tuple_hash([host, port], 3)
+		conn_id = self.st_irc.conn_id = tuple_hash([host, port], 3)
 		self.st_irc.ts = time.monotonic()
 		self.st_irc.ts_watch = self.conf.state_fwd()
 		self.log_proto = get_logger(f'proto.irc.{conn_id}')
@@ -1501,7 +1501,8 @@ class IRCProtocol(asyncio.Protocol):
 	def connection_lost(self, err):
 		reason = err or 'closed cleanly'
 		if isinstance(reason, Exception): reason = err_fmt(reason)
-		self.log_proto.debug('--- -close- :: {}', reason, extra=('---', 'close'))
+		self.log_proto.debug( '--- -close- {} :: {}',
+			self.st_irc.conn_id, reason, extra=('---', 'close') )
 		self.log.debug('Connection lost: {}', reason)
 		if self.recv_queue: self.recv_queue.put_nowait(StopIteration)
 		self.bridge.irc_conn_lost(self)
@@ -4894,8 +4895,8 @@ class RDIRCD:
 		if sys_type not in self.c_chan_sys_types: return
 		getattr(self, f'cmd_chan_sys_{sys_type}')(conn, chan, line)
 
-	def cmd_chan_sys_uptime(self):
-		up_td = repr_duration(self.uptime_ts, time.monotonic())
+	def cmd_chan_sys_uptime(self, ts=None, ts0=None):
+		up_td = repr_duration(ts or self.uptime_ts, ts0 or time.monotonic())
 		up_dt = self.uptime_dt.strftime('%Y-%m-%d %H:%M:%S %z')
 		return f'since {up_dt} ({up_td})'
 
@@ -4911,13 +4912,14 @@ class RDIRCD:
 		cmd, send = line[0], ft.partial(conn.cmd_msg_chan_sys, chan, notice=False)
 		if cmd in ['h', 'help']:
 			return send(doc_fmt_lines(
-				self._cmd_chan_sys_status(conn.st_irc.ts) + '\n'
+				self._cmd_chan_sys_status(conn.st_irc.conn_id, conn.st_irc.ts) + '\n'
 				+ doc_control_chan_cmds
 				+ ( '' if not self.conf.debug_dev_cmds
 					else ('\n' + doc_control_chan_dev_cmds) )
 				+ '\n\nOnly immediate response to sent'
 					' commands is logged here - no noise over time.' ))
-		elif cmd in ['status', 'st']: return send(self._cmd_chan_sys_status(conn.st_irc.ts))
+		elif cmd in ['status', 'st']: return send(
+			self._cmd_chan_sys_status(conn.st_irc.conn_id, conn.st_irc.ts) )
 		elif cmd in ['cache-stats', 'cs']: return send(self._cmd_chan_sys_cache())
 		try:
 			if cmd in ['connect', 'on']:
@@ -4955,14 +4957,14 @@ class RDIRCD:
 			send(f'ERROR: BUG - "{cmd}" command failed: {err_fmt(err)}')
 			raise
 
-	def _cmd_chan_sys_status(self, conn_ts):
+	def _cmd_chan_sys_status(self, conn_id, conn_ts):
 		'Implementation for status display in control-channel'
 		acc, st, ts, ts_dt = '', self.discord.st_da, time.monotonic(), time.time()
 		dconn_gw, dst = self.conf.discord_gateway, st.get('state', 'none')
 		dst_ts, dsess_id, dsess_ts, dconn_ts0, dconn_ts1 = ( st.get(k, '')
 			for k in 'ts_state session_id ts_session ts_connect ts_disconnect'.split() )
-		irc_td, dst_td, dsess_td, dconn_td = (
-			(v and repr_duration(ts, v, ext='')) for v in [conn_ts, dst_ts, dsess_ts, dconn_ts0] )
+		dst_td, dsess_td, dconn_td = ( v and
+			repr_duration(ts, v, ext='') for v in [dst_ts, dsess_ts, dconn_ts0] )
 		if dconn_ts0 and dconn_ts1:
 			if dconn_ts1 <= dconn_ts0:
 				dconn_ts1 = ''
@@ -4991,7 +4993,7 @@ class RDIRCD:
 			dconn_td and f'  discord-connection-duration: {dconn_td}',
 			dconn_gw and f'  discord-connection-gateway: {dconn_gw}',
 			acc and f'  discord-account: {acc}',
-			f'  irc-connection-time: {irc_td}',
+			f'  irc-connection: {conn_id} {self.cmd_chan_sys_uptime(conn_ts, ts)}',
 			f'  rdircd-version: {self.conf.version}',
 			f'  rdircd-uptime: {self.cmd_chan_sys_uptime()}',
 			f'  log-msg-counts: {self.cmd_chan_sys_log_counts()}' ]))
