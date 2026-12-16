@@ -26,7 +26,7 @@ class RDIRCDConfigBase:
 	#  for example: 1/4:5 (interval=0.25s, rate=4/s, burst=5), 5 (burst=1), 0.5:10, 20:30,
 	#  and also special "0" value can be used as "no rate limit", or "inf" for "always block".
 
-	version = '26.11.6' # git-version: py-str
+	version = '26.12.0' # git-version: py-str
 
 	auth_email = '' # discord account email, used to login there
 	auth_password = ''
@@ -2728,6 +2728,7 @@ class DiscordSession:
 			actually be checked - use class flags for that, not strings here.'''
 		st_old, self.st_da.state = self.st_da.get('state', 'none'), st
 		if st == st_old: return
+		self.st_da.ts_state = time.monotonic()
 		self.log_ws.debug( '--- state: {} -> {}',
 			st_old, st, extra=('---', f'st {st_old} -> {st}') )
 		self.log.info('State: {} -> {}', st_old, st)
@@ -4956,13 +4957,19 @@ class RDIRCD:
 
 	def _cmd_chan_sys_status(self, conn_ts):
 		'Implementation for status display in control-channel'
-		st, ts, acc = self.discord.st_da, time.monotonic(), ''
-		sess_st, sess_id = st.get('state', 'none'), st.get('session_id', '')
-		irc_td, dsess_td, dconn_td = ( (v and repr_duration(ts, v, ext=''))
-			for v in [conn_ts, *(st.get(k, '') for k in ('ts_session', 'ts_connect'))] )
-		if sess_st != 'ready': conn_td = ''
-		up_td = repr_duration(self.uptime_ts, time.monotonic())
-		up_dt = self.uptime_dt.strftime('%Y-%m-%d %H:%M:%S %z')
+		acc, st, ts, ts_dt = '', self.discord.st_da, time.monotonic(), time.time()
+		dconn_gw, dst = self.conf.discord_gateway, st.get('state', 'none')
+		dst_ts, dsess_id, dsess_ts, dconn_ts0, dconn_ts1 = ( st.get(k, '')
+			for k in 'ts_state session_id ts_session ts_connect ts_disconnect'.split() )
+		irc_td, dst_td, dsess_td, dconn_td = (
+			(v and repr_duration(ts, v, ext='')) for v in [conn_ts, dst_ts, dsess_ts, dconn_ts0] )
+		if dconn_ts0 and dconn_ts1:
+			if dconn_ts1 <= dconn_ts0:
+				dconn_ts1 = ''
+				if dst != 'ready': dconn_td = ''
+			else: dconn_td = repr_duration(dconn_ts1 - dconn_ts0, ext='')
+		dconn_ts0, dconn_ts1 = ( v and dt.datetime.fromtimestamp(ts_dt - (ts - v))
+			.astimezone().strftime('%Y-%m-%d %H:%M:%S %z') for v in [dconn_ts0, dconn_ts1] )
 		try:
 			u, flags = st.user, list(); acc += u.username
 			if (d := u.get('global_name')) != acc: acc += f' [ {d} ]'
@@ -4974,17 +4981,20 @@ class RDIRCD:
 				if d := ['teen', 'adult', 'assumed-adult', *['']*10][d-1]: flags.append('age=' + d)
 			if flags: acc += ' :: ' + ' '.join(flags)
 		except KeyError: pass
-		return '\n'.join([ 'Status:',
-			f'  discord-state: {sess_st}',
-			f'  discord-session-id: {sess_id}',
-			f'  discord-session-time: {dsess_td}',
-			f'  discord-connection-time: {dconn_td}',
-			f'  discord-connection-gateway: {self.conf.discord_gateway}',
-			f'  discord-account: {acc}',
+		return '\n'.join(filter(None, [ 'Status:',
+			f'  discord-state: {dst}',
+			f'  discord-state-duration: {dst_td}',
+			dsess_id and f'  discord-session-id: {dsess_id}',
+			dsess_td and f'  discord-session-duration: {dsess_td}',
+			dconn_ts0 and f'  discord-connection-time: {dconn_ts0}',
+			dconn_ts1 and f'  discord-connection-ended: {dconn_ts1}',
+			dconn_td and f'  discord-connection-duration: {dconn_td}',
+			dconn_gw and f'  discord-connection-gateway: {dconn_gw}',
+			acc and f'  discord-account: {acc}',
 			f'  irc-connection-time: {irc_td}',
 			f'  rdircd-version: {self.conf.version}',
 			f'  rdircd-uptime: {self.cmd_chan_sys_uptime()}',
-			f'  log-msg-counts: {self.cmd_chan_sys_log_counts()}' ])
+			f'  log-msg-counts: {self.cmd_chan_sys_log_counts()}' ]))
 
 	def _cmd_chan_sys_cache(self):
 		'Implementation for cache-stats display in control-channel'
