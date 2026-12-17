@@ -26,7 +26,7 @@ class RDIRCDConfigBase:
 	#  for example: 1/4:5 (interval=0.25s, rate=4/s, burst=5), 5 (burst=1), 0.5:10, 20:30,
 	#  and also special "0" value can be used as "no rate limit", or "inf" for "always block".
 
-	version = '26.12.2' # git-version: py-str
+	version = '26.12.3' # git-version: py-str
 
 	auth_email = '' # discord account email, used to login there
 	auth_password = ''
@@ -967,8 +967,7 @@ async def aio_await_wrap(res):
 async def aio_task_cancel(task_list):
 	'Cancel and await a task or a list of such, which can have empty values mixed-in.'
 	if inspect.isawaitable(task_list): task_list = [task_list]
-	task_list = list(filter(None, task_list))
-	for task in task_list:
+	for task in (task_list := list(filter(None, task_list))):
 		with cl.suppress(asyncio.CancelledError): task.cancel()
 	for task in task_list:
 		with cl.suppress(asyncio.CancelledError): await task
@@ -980,10 +979,10 @@ class StacklessContext:
 	def __init__(self, log): self.tasks, self.log = dict(), log
 	async def __aenter__(self): return self
 	async def __aexit__(self, *err):
-		if self.tasks:
-			task_list, self.tasks = self.tasks.values(), None
-			await aio_task_cancel(task_list)
-	async def close(self): await self.__aexit__(None, None, None)
+		if not self.tasks: return
+		task_list, self.tasks = self.tasks.values(), None
+		await aio_task_cancel(task_list)
+	async def close(self): await self.__aexit__()
 
 	def add_task(self, coro, run_after=None):
 		'Start task eating its own tail, with an optional success-only callback'
@@ -2117,7 +2116,10 @@ class Discord:
 		return self
 
 	async def __aexit__(self, *err):
-		if self.session: await aio_task_cancel(self.session.task)
+		if not self.session: return
+		await aio_task_cancel(self.session.task)
+		await self.session.close()
+	async def close(self): await self.__aexit__()
 
 	def connect(self):
 		if not self.session: return
@@ -2716,6 +2718,7 @@ class DiscordSession:
 			self.ws_enabled = None
 		if self.ws: self.ws = await self.ws.aclose()
 		if self.tasks: await self.tasks.close()
+	async def close(self): await self.__aexit__()
 
 	async def run(self):
 		self.log.debug('Initializing discord session...')
@@ -4321,6 +4324,7 @@ class RDIRCD:
 	async def __aexit__(self, *err):
 		if self.irc_msg_queue: self.irc_msg_queue.put_nowait(StopIteration)
 		if self.tasks: await self.tasks.close()
+	async def close(self): await self.__aexit__()
 
 	async def segfault_after_delay(self, delay):
 		'Folks keep mentioning on IRC that daemon is not crashing, this should fix it'
