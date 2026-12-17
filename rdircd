@@ -26,7 +26,7 @@ class RDIRCDConfigBase:
 	#  for example: 1/4:5 (interval=0.25s, rate=4/s, burst=5), 5 (burst=1), 0.5:10, 20:30,
 	#  and also special "0" value can be used as "no rate limit", or "inf" for "always block".
 
-	version = '26.12.1' # git-version: py-str
+	version = '26.12.2' # git-version: py-str
 
 	auth_email = '' # discord account email, used to login there
 	auth_password = ''
@@ -1161,6 +1161,18 @@ def repr_duration( ts, ts0=None,
 	else:
 		if ext: res.append(ext)
 		return ' '.join(res)
+
+def repr_conn_parts( tm=None, tm0=None,
+		ts=None, ts0=None, td=None, ts_dt=None, ext='' ):
+	'''Returns formatted (date-time, duration) for connection-time info,
+			with "from now" duration if ts/tm > ts0/tm0, "ago" one if t > t0.'''
+	assert ts or tm or (td and ts_dt)
+	if ts or tm: t1, t0 = ( (tm, tm0 or time.monotonic())
+		if tm else (ts, ts0 := ts0 or time.time()) )
+	if not ts_dt: ts_dt = ( dt.datetime
+		.fromtimestamp((ts0 or time.time()) + (t1 - t0)).astimezone() )
+	if not td: td = repr_duration(t1, t0, ext=ext)
+	return ts_dt and ts_dt.strftime('%Y-%m-%d %H:%M:%S %z').strip(), td
 
 
 class str_attrs(str):
@@ -4895,11 +4907,6 @@ class RDIRCD:
 		if sys_type not in self.c_chan_sys_types: return
 		getattr(self, f'cmd_chan_sys_{sys_type}')(conn, chan, line)
 
-	def cmd_chan_sys_uptime(self, ts=None, ts0=None):
-		up_td = repr_duration(ts or self.uptime_ts, ts0 or time.monotonic())
-		up_dt = self.uptime_dt.strftime('%Y-%m-%d %H:%M:%S %z')
-		return f'since {up_dt} ({up_td})'
-
 	def cmd_chan_sys_log_counts(self):
 		counts = self.conf._debug_log_counts
 		counts = ( ' '.join( '{}={:,d}'.format(k, counts[k]) for n, k in
@@ -4957,21 +4964,20 @@ class RDIRCD:
 			send(f'ERROR: BUG - "{cmd}" command failed: {err_fmt(err)}')
 			raise
 
-	def _cmd_chan_sys_status(self, conn_id, conn_ts):
+	def _cmd_chan_sys_status(self, conn_id, conn_tm):
 		'Implementation for status display in control-channel'
-		acc, st, ts, ts_dt = '', self.discord.st_da, time.monotonic(), time.time()
+		acc, st, ct_fmt = '', self.discord.st_da, (
+			lambda s, tm, ts0=time.time(), tm0=time.monotonic(), **k:
+				tm and s.format(*repr_conn_parts(tm, ts0=ts0, tm0=tm0, **k)) )
 		dconn_gw, dst = self.conf.discord_gateway, st.get('state', 'none')
-		dst_ts, dsess_id, dsess_ts, dconn_ts0, dconn_ts1 = ( st.get(k, '')
+		dst_tm, dsess_id, dsess_tm, dconn_tm, dconn_tm_end = ( st.get(k, '')
 			for k in 'ts_state session_id ts_session ts_connect ts_disconnect'.split() )
-		dst_td, dsess_td, dconn_td = ( v and
-			repr_duration(ts, v, ext='') for v in [dst_ts, dsess_ts, dconn_ts0] )
-		if dconn_ts0 and dconn_ts1:
-			if dconn_ts1 <= dconn_ts0:
-				dconn_ts1 = ''
-				if dst != 'ready': dconn_td = ''
-			else: dconn_td = repr_duration(dconn_ts1 - dconn_ts0, ext='')
-		dconn_ts0, dconn_ts1 = ( v and dt.datetime.fromtimestamp(ts_dt - (ts - v))
-			.astimezone().strftime('%Y-%m-%d %H:%M:%S %z') for v in [dconn_ts0, dconn_ts1] )
+		if dconn_tm:
+			if not dconn_tm_end or dconn_tm_end <= dconn_tm:
+				dconn = ct_fmt('  discord-connection-active: for {1} since {0}', dconn_tm)
+			else: dconn = ct_fmt( '  discord-connection-closed: at {}, was open for {}',
+				dconn_tm_end, td=repr_duration(dconn_tm_end, dconn_tm, ext='') )
+		elif dst != 'ready': dconn = ''
 		try:
 			u, flags = st.user, list(); acc += u.username
 			if (d := u.get('global_name')) != acc: acc += f' [ {d} ]'
@@ -4984,18 +4990,15 @@ class RDIRCD:
 			if flags: acc += ' :: ' + ' '.join(flags)
 		except KeyError: pass
 		return '\n'.join(filter(None, [ 'Status:',
-			f'  discord-state: {dst}',
-			f'  discord-state-duration: {dst_td}',
-			dsess_id and f'  discord-session-id: {dsess_id}',
-			dsess_td and f'  discord-session-duration: {dsess_td}',
-			dconn_ts0 and f'  discord-connection-time: {dconn_ts0}',
-			dconn_ts1 and f'  discord-connection-ended: {dconn_ts1}',
-			dconn_td and f'  discord-connection-duration: {dconn_td}',
-			dconn_gw and f'  discord-connection-gateway: {dconn_gw}',
+			f'  discord-state: {dst}' + ct_fmt(' - since {} ({})', dst_tm),
+			(dsess_id and dsess_tm) and (
+				f'  discord-session: {dsess_id}' + ct_fmt(' from {} ({})', dsess_tm) ),
+			dconn, dconn_gw and f'  discord-connection-gateway: {dconn_gw}',
 			acc and f'  discord-account: {acc}',
-			f'  irc-connection: {conn_id} {self.cmd_chan_sys_uptime(conn_ts, ts)}',
+			ct_fmt('  irc-connection: active for {1} since {0}', conn_tm)
+				+ f', log tag = {conn_id}',
 			f'  rdircd-version: {self.conf.version}',
-			f'  rdircd-uptime: {self.cmd_chan_sys_uptime()}',
+			ct_fmt('  rdircd-uptime: since {} ({})', self.uptime_ts, ts_dt=self.uptime_dt),
 			f'  log-msg-counts: {self.cmd_chan_sys_log_counts()}' ]))
 
 	def _cmd_chan_sys_cache(self):
@@ -5259,9 +5262,10 @@ class RDIRCD:
 				proto_log_info = logging.getLevelName(self.conf._debug_proto.level).lower()
 				proto_log_info = ( 'disabled' if proto_log_info == 'warning'
 					else f'enabled, file={self.conf._debug_proto.get_file()}' )
-			return send(doc_fmt_lines( doc_debug_chan_cmds,
-				ver=self.conf.version, uptime=self.cmd_chan_sys_uptime(),
-				level=level, pt_n=pt_n, pt_cut=pt_cut,
+			return send(doc_fmt_lines(
+				doc_debug_chan_cmds, uptime='since {} ({})'.format(
+					*repr_conn_parts(self.uptime_ts, ts_dt=self.uptime_dt)),
+				ver=self.conf.version, level=level, pt_n=pt_n, pt_cut=pt_cut,
 				log_msg_counts=self.cmd_chan_sys_log_counts(),
 				proto_log_info=proto_log_info, proto_log_shared=proto_log_shared ))
 		with cl.suppress(KeyError):
